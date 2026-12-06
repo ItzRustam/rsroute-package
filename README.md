@@ -6,7 +6,15 @@
 ### Why it is
 Instead of managing disparate SDKs, raw HTTP requests, query parameters, and custom endpoints manually for each provider, `rsroute` provides a simple, unified wrapper so you can connect to your RSRoute server with minimal code.
 
-### Code Example - ChatModel
+### Supported providers
+this package supports every provider rsroute-server provides. currently it contains  
+* OpenAI
+* OpenRouter
+* Google AI Studio (Gemini)
+* Groq
+* MistralAI
+
+### Code Ex ample - ChatModel
 ```python
 from rsroute.chat_models import ChatGemini, ChatMistral, ChatGroq, ChatOpenRouter
 
