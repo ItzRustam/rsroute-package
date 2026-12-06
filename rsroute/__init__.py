@@ -22,6 +22,12 @@ from .agents import (
     ChatGPTAgent,
 )
 
+from .wrapper import (
+    init_chat_model,
+    init_agent_model,
+
+)
+
 __all__ = [
     "chat_models",
     "agents",
@@ -44,4 +50,6 @@ __all__ = [
     "GPTAgent",
     "OpenAIAgent",
     "ChatGPTAgent",
+    "init_chat_model",
+    "init_agent_model"
 ]
