@@ -3,6 +3,7 @@ from unittest.mock import patch, MagicMock
 from langchain_core.tools import tool
 
 from rsroute.wrapper import init_chat_model, init_agent_model, PROVIDERS, PROVIDERS_AGENT
+from rsroute.error import AuthenticationError, SchemaError
 from rsroute.chat_models import (
     ChatGemini,
     ChatGPT,
@@ -138,14 +139,40 @@ class TestInitChatModel(unittest.TestCase):
     @patch("requests.post")
     def test_invoke_via_wrapper(self, mock_post):
         mock_response = MagicMock()
-        mock_response.json.return_value = {"content": "hello"}
+        mock_response.json.return_value = {
+            "status_code": 200,
+            "content": "hello",
+            "error": "No Error Found",
+        }
         mock_post.return_value = mock_response
 
         client = init_chat_model(provider="mistral", master_key="RSRoute_test_key")
         self.assertIsInstance(client, ChatMistral)
         res = client.invoke("hi")
+        self.assertEqual(res["status_code"], 200)
         self.assertEqual(res["content"], "hello")
         mock_post.assert_called_once()
+
+    @patch("requests.post")
+    def test_invoke_via_wrapper_raises_on_error_status_and_missing_schema(self, mock_post):
+        auth_resp = MagicMock()
+        auth_resp.json.return_value = {
+            "status_code": 401,
+            "content": "Authentication Failed",
+            "error": "Invalid master_key",
+        }
+        mock_post.return_value = auth_resp
+
+        client = init_chat_model(provider="mistral", master_key="RSRoute_bad")
+        with self.assertRaises(AuthenticationError):
+            client.invoke("hi")
+
+        missing_status_resp = MagicMock()
+        missing_status_resp.json.return_value = {"content": "hello"}
+        mock_post.return_value = missing_status_resp
+
+        with self.assertRaises(SchemaError):
+            client.invoke("hi")
 
 
 class TestInitAgentModel(unittest.TestCase):
@@ -300,15 +327,19 @@ class TestInitAgentModel(unittest.TestCase):
     def test_invoke_via_agent_wrapper_with_tool_call(self, mock_post):
         first_resp = MagicMock()
         first_resp.json.return_value = {
+            "status_code": 200,
             "content": "",
             "tool_calls": [
                 {"name": "sample_tool", "args": {"query": "ping"}, "id": "call_1"}
             ],
+            "error": "No Error Found",
         }
         second_resp = MagicMock()
         second_resp.json.return_value = {
+            "status_code": 200,
             "content": "pong",
             "tool_calls": [],
+            "error": "No Error Found",
         }
         mock_post.side_effect = [first_resp, second_resp]
 
@@ -319,9 +350,29 @@ class TestInitAgentModel(unittest.TestCase):
         )
         self.assertIsInstance(agent, MistralAgent)
         res = agent.invoke("say ping")
+        self.assertEqual(res["status_code"], 200)
         self.assertEqual(res["content"], "pong")
         self.assertEqual(res["tools_used"], ["sample_tool"])
         self.assertEqual(mock_post.call_count, 2)
+
+    @patch("requests.post")
+    def test_invoke_via_agent_wrapper_raises_on_error_status(self, mock_post):
+        err_resp = MagicMock()
+        err_resp.json.return_value = {
+            "status_code": 401,
+            "content": "Authentication Failed",
+            "tool_calls": [],
+            "error": "Invalid master_key",
+        }
+        mock_post.return_value = err_resp
+
+        agent = init_agent_model(
+            provider="mistral",
+            master_key="RSRoute_bad",
+            tools=[sample_tool],
+        )
+        with self.assertRaises(AuthenticationError):
+            agent.invoke("say ping")
 
 
 if __name__ == "__main__":
