@@ -7,6 +7,8 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from rich import print
 import warnings
 from dotenv import load_dotenv
+from rsroute.error_classifier import verify_status
+from rsroute.error import SchemaError
 
 def _load_env_file(dotenv_path: str = ".env") -> None:
     """Fallback .env file loader if python-dotenv is not installed."""
@@ -164,13 +166,21 @@ class BaseEstimator(ABC):
                 ]
 
         try:
-            return requests.post(url=self.rsroute_url, json=request_data, timeout=self.timeout).json()
+            response =  requests.post(url=self.rsroute_url, json=request_data, timeout=self.timeout).json()
+
+            if "status_code" not in response:
+                raise SchemaError(f"server returned: {response}")
+            
+            if verify_status(status_code=response["status_code"], error_message=response["error"]) is None:
+                return response
+            
         except requests.exceptions.RequestException as exc:
             raise RuntimeError(
                 f"RSRoute request failed ({type(exc).__name__}). "
                 "Check the server URL, connectivity, and timeout."
             ) from exc
 
+        
 class BaseEstimatorAgent(BaseEstimator):
     def __init__(
         self,
