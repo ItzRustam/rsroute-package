@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch, MagicMock
 from langchain_core.tools import tool, StructuredTool
 
-from rsroute.urls import URLS, END_POINTS
+from rsroute.urls import URLS, END_POINTS, PARAMS_URL
 from rsroute.chat_models import (
     ChatGemini,
     ChatMistral,
@@ -46,16 +46,18 @@ class TestUrls(unittest.TestCase):
         self.assertEqual(URLS["groq_agent"], "http://0.0.0.0:8000/v1/groq/agent")
         self.assertEqual(URLS["openrouter"], "http://0.0.0.0:8000/v1/openrouter/chat")
         self.assertEqual(URLS["openrouter_agent"], "http://0.0.0.0:8000/v1/openrouter/agent")
-        self.assertEqual(URLS["openrouter_parameters"], "http://0.0.0.0:8000/v1/openrouter/parameters")
-        self.assertEqual(URLS["openrouter_parameter"], "http://0.0.0.0:8000/v1/openrouter/parameter")
 
         self.assertEqual(END_POINTS["groq"], "/v1/groq/chat")
         self.assertEqual(END_POINTS["mistral_agent"], "/v1/mistral/agent")
         self.assertEqual(END_POINTS["groq_agent"], "/v1/groq/agent")
         self.assertEqual(END_POINTS["openrouter"], "/v1/openrouter/chat")
         self.assertEqual(END_POINTS["openrouter_agent"], "/v1/openrouter/agent")
-        self.assertEqual(END_POINTS["openrouter_parameters"], "/v1/openrouter/parameters")
-        self.assertEqual(END_POINTS["openrouter_parameter"], "/v1/openrouter/parameter")
+
+        self.assertEqual(PARAMS_URL["gemini"], "http://0.0.0.0:8000/v1/gemini/parameters")
+        self.assertEqual(PARAMS_URL["mistral"], "http://0.0.0.0:8000/v1/mistral/parameters")
+        self.assertEqual(PARAMS_URL["groq"], "http://0.0.0.0:8000/v1/groq/parameters")
+        self.assertEqual(PARAMS_URL["openrouter"], "http://0.0.0.0:8000/v1/openrouter/parameters")
+        self.assertEqual(PARAMS_URL["openai"], "http://0.0.0.0:8000/v1/openai/parameters")
 
     def test_openai_urls_and_endpoints(self):
         self.assertEqual(URLS["openai"], "http://0.0.0.0:8000/v1/openai/chat")
@@ -108,6 +110,7 @@ class TestChatGroq(unittest.TestCase):
     def test_invoke_string_query(self, mock_post):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": "Hello from Groq!",
             "query": [{"role": "user", "content": "Hi"}],
             "error": "No Error Found",
@@ -125,12 +128,17 @@ class TestChatGroq(unittest.TestCase):
             kwargs["json"]["query"],
             [{"role": "user", "content": "Hi"}]
         )
+        self.assertEqual(result["status_code"], 200)
         self.assertEqual(result["content"], "Hello from Groq!")
 
     @patch("requests.post")
     def test_call_and_generate(self, mock_post):
         mock_response = MagicMock()
-        mock_response.json.return_value = {"content": "ok"}
+        mock_response.json.return_value = {
+            "status_code": 200,
+            "content": "ok",
+            "error": "No Error Found",
+        }
         mock_post.return_value = mock_response
 
         client = ChatGroq(master_key="RSRoute_test_key")
@@ -183,6 +191,7 @@ class TestMistralAgent(unittest.TestCase):
     def test_agent_tool_loop(self, mock_post):
         mock_response_1 = MagicMock()
         mock_response_1.json.return_value = {
+            "status_code": 200,
             "content": "",
             "tool_calls": [
                 {
@@ -198,6 +207,7 @@ class TestMistralAgent(unittest.TestCase):
 
         mock_response_2 = MagicMock()
         mock_response_2.json.return_value = {
+            "status_code": 200,
             "content": "The sum is 12.",
             "tool_calls": [],
             "query": ["What is 5 + 7?"],
@@ -249,8 +259,10 @@ class TestGroqAgent(unittest.TestCase):
     def test_ainvoke_direct_call(self, mock_post):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": "Direct response without tool loop",
             "tool_calls": [{"name": "echo_text", "args": {"text": "hi"}, "id": "1", "type": "tool_call"}],
+            "error": "No Error Found",
         }
         mock_post.return_value = mock_response
 
@@ -267,13 +279,17 @@ class TestGroqAgent(unittest.TestCase):
     def test_tool_loop_execution(self, mock_post):
         resp1 = MagicMock()
         resp1.json.return_value = {
+            "status_code": 200,
             "content": "",
             "tool_calls": [{"name": "echo_text", "args": {"text": "hello groq"}, "id": "call_1", "type": "tool_call"}],
+            "error": "No Error Found",
         }
         resp2 = MagicMock()
         resp2.json.return_value = {
+            "status_code": 200,
             "content": "echoed: hello groq",
             "tool_calls": [],
+            "error": "No Error Found",
         }
         mock_post.side_effect = [resp1, resp2]
 
@@ -316,8 +332,10 @@ class TestGeminiAgent(unittest.TestCase):
     def test_invoke_unwraps_single_list_content(self, mock_post):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": [{"text": "Extracted answer", "extras": {"thought": "deep"}}],
             "tool_calls": [],
+            "error": "No Error Found",
         }
         mock_post.return_value = mock_response
 
@@ -330,8 +348,10 @@ class TestGeminiAgent(unittest.TestCase):
     def test_invoke_preserves_multiple_list_content(self, mock_post):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": [{"text": "Item 1"}, {"text": "Item 2"}],
             "tool_calls": [],
+            "error": "No Error Found",
         }
         mock_post.return_value = mock_response
 
@@ -343,8 +363,10 @@ class TestGeminiAgent(unittest.TestCase):
     def test_invoke_preserves_string_content(self, mock_post):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": "Regular text response",
             "tool_calls": [],
+            "error": "No Error Found",
         }
         mock_post.return_value = mock_response
 
@@ -358,15 +380,19 @@ class TestUsageMetadataAccumulation(unittest.TestCase):
     def test_token_accumulation_in_tool_loop(self, mock_post):
         resp1 = MagicMock()
         resp1.json.return_value = {
+            "status_code": 200,
             "content": "",
             "tool_calls": [{"name": "add_numbers", "args": {"a": 2, "b": 3}, "id": "call_1", "type": "tool_call"}],
             "usage_metadata": {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
+            "error": "No Error Found",
         }
         resp2 = MagicMock()
         resp2.json.return_value = {
+            "status_code": 200,
             "content": "Result is 5",
             "tool_calls": [],
             "usage_metadata": {"input_tokens": 20, "output_tokens": 8, "total_tokens": 28},
+            "error": "No Error Found",
         }
         mock_post.side_effect = [resp1, resp2]
 
@@ -469,6 +495,7 @@ class TestChatOpenRouter(unittest.TestCase):
     def test_invoke_string_query(self, mock_post):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": "Hello from OpenRouter!",
             "query": [{"role": "user", "content": "Hi"}],
             "error": "No Error Found",
@@ -486,12 +513,17 @@ class TestChatOpenRouter(unittest.TestCase):
             kwargs["json"]["query"],
             [{"role": "user", "content": "Hi"}]
         )
+        self.assertEqual(result["status_code"], 200)
         self.assertEqual(result["content"], "Hello from OpenRouter!")
 
     @patch("requests.post")
     def test_call_and_generate(self, mock_post):
         mock_response = MagicMock()
-        mock_response.json.return_value = {"content": "ok"}
+        mock_response.json.return_value = {
+            "status_code": 200,
+            "content": "ok",
+            "error": "No Error Found",
+        }
         mock_post.return_value = mock_response
 
         client = ChatOpenRouter(master_key="RSRoute_test_key")
@@ -548,8 +580,10 @@ class TestOpenRouterAgent(unittest.TestCase):
     def test_ainvoke_direct_call(self, mock_post):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": "Direct response without tool loop",
             "tool_calls": [{"name": "echo_text", "args": {"text": "hi"}, "id": "1", "type": "tool_call"}],
+            "error": "No Error Found",
         }
         mock_post.return_value = mock_response
 
@@ -566,13 +600,17 @@ class TestOpenRouterAgent(unittest.TestCase):
     def test_tool_loop_execution(self, mock_post):
         resp1 = MagicMock()
         resp1.json.return_value = {
+            "status_code": 200,
             "content": "",
             "tool_calls": [{"name": "echo_text", "args": {"text": "hello openrouter"}, "id": "call_1", "type": "tool_call"}],
+            "error": "No Error Found",
         }
         resp2 = MagicMock()
         resp2.json.return_value = {
+            "status_code": 200,
             "content": "echoed: hello openrouter",
             "tool_calls": [],
+            "error": "No Error Found",
         }
         mock_post.side_effect = [resp1, resp2]
 
@@ -588,8 +626,10 @@ class TestOpenRouterAgent(unittest.TestCase):
     def test_invoke_unwraps_single_list_content(self, mock_post):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": [{"text": "Extracted answer", "extras": {"thought": "deep"}}],
             "tool_calls": [],
+            "error": "No Error Found",
         }
         mock_post.return_value = mock_response
 
@@ -602,8 +642,10 @@ class TestOpenRouterAgent(unittest.TestCase):
     def test_invoke_preserves_string_content(self, mock_post):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": "Regular text response",
             "tool_calls": [],
+            "error": "No Error Found",
         }
         mock_post.return_value = mock_response
 
@@ -642,7 +684,7 @@ class TestChatGPT(unittest.TestCase):
     def test_org_id_alias(self, mock_org):
         client = ChatGPT(
             master_key="RSRoute_test_key",
-            org_id="org-via-alias",
+            organization_id="org-via-alias",
         )
         self.assertEqual(client.request_data["organization_id"], "org-via-alias")
 
@@ -697,6 +739,7 @@ class TestChatGPT(unittest.TestCase):
     def test_invoke_string_query(self, mock_post, mock_org):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": "Hello from OpenAI!",
             "query": [{"role": "user", "content": "Hi"}],
             "error": "No Error Found",
@@ -714,13 +757,18 @@ class TestChatGPT(unittest.TestCase):
             kwargs["json"]["query"],
             [{"role": "user", "content": "Hi"}]
         )
+        self.assertEqual(result["status_code"], 200)
         self.assertEqual(result["content"], "Hello from OpenAI!")
 
     @patch("rsroute.chat_models.openai_client.get_org_id", return_value="org-env")
     @patch("requests.post")
     def test_call_and_generate(self, mock_post, mock_org):
         mock_response = MagicMock()
-        mock_response.json.return_value = {"content": "ok"}
+        mock_response.json.return_value = {
+            "status_code": 200,
+            "content": "ok",
+            "error": "No Error Found",
+        }
         mock_post.return_value = mock_response
 
         client = ChatGPT(master_key="RSRoute_test_key")
@@ -775,7 +823,7 @@ class TestGPTAgent(unittest.TestCase):
         agent = GPTAgent(
             tools=[echo_text],
             master_key="RSRoute_test_key",
-            org_id="org-alias",
+            organization_id="org-alias",
         )
         self.assertEqual(agent.request_data["organization_id"], "org-alias")
 
@@ -801,8 +849,10 @@ class TestGPTAgent(unittest.TestCase):
     def test_ainvoke_direct_call(self, mock_post, mock_org):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": "Direct response without tool loop",
             "tool_calls": [{"name": "add_numbers", "args": {"a": 1, "b": 2}, "id": "1", "type": "tool_call"}],
+            "error": "No Error Found",
         }
         mock_post.return_value = mock_response
 
@@ -817,6 +867,7 @@ class TestGPTAgent(unittest.TestCase):
     def test_agent_tool_loop(self, mock_post, mock_org):
         resp1 = MagicMock()
         resp1.json.return_value = {
+            "status_code": 200,
             "content": "",
             "tool_calls": [
                 {
@@ -831,6 +882,7 @@ class TestGPTAgent(unittest.TestCase):
         }
         resp2 = MagicMock()
         resp2.json.return_value = {
+            "status_code": 200,
             "content": "The sum is 30.",
             "tool_calls": [],
             "query": ["What is 10 + 20?"],
@@ -848,8 +900,10 @@ class TestGPTAgent(unittest.TestCase):
     def test_invoke_unwraps_single_list_content(self, mock_post, mock_org):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": [{"text": "OpenAI final answer", "extras": {"detail": "x"}}],
             "tool_calls": [],
+            "error": "No Error Found",
         }
         mock_post.return_value = mock_response
 
@@ -863,8 +917,10 @@ class TestGPTAgent(unittest.TestCase):
     def test_invoke_preserves_string_content(self, mock_post, mock_org):
         mock_response = MagicMock()
         mock_response.json.return_value = {
+            "status_code": 200,
             "content": "Plain text from OpenAI",
             "tool_calls": [],
+            "error": "No Error Found",
         }
         mock_post.return_value = mock_response
 
@@ -877,15 +933,19 @@ class TestGPTAgent(unittest.TestCase):
     def test_token_accumulation_in_tool_loop(self, mock_post, mock_org):
         resp1 = MagicMock()
         resp1.json.return_value = {
+            "status_code": 200,
             "content": "",
             "tool_calls": [{"name": "add_numbers", "args": {"a": 3, "b": 4}, "id": "call_1", "type": "tool_call"}],
             "usage_metadata": {"input_tokens": 15, "output_tokens": 6, "total_tokens": 21},
+            "error": "No Error Found",
         }
         resp2 = MagicMock()
         resp2.json.return_value = {
+            "status_code": 200,
             "content": "Result is 7",
             "tool_calls": [],
             "usage_metadata": {"input_tokens": 25, "output_tokens": 10, "total_tokens": 35},
+            "error": "No Error Found",
         }
         mock_post.side_effect = [resp1, resp2]
 
